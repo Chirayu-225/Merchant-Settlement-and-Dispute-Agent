@@ -9,14 +9,32 @@ The two jobs are one pipeline: when a payout check finds a chargeback, it hands 
 
 **All data is made up. Paytm systems and support tickets are simulated. Fee rates are demo values, not Paytm pricing.**
 
+## Screenshots
+
+![A payout case: ₹457.00 is missing from the bank payment, with the money bridge](docs/screenshots/01-payout-case.png)
+
+*A payout case: one sentence, one number, and a money bridge from sales to what reached the bank, with the gap in red.*
+
+![A dispute the agent answered on its own, with 7 green dots](docs/screenshots/02-dispute-agent-replied.png)
+
+*A dispute the agent replied to on its own: all 7 safety checks passed.*
+
+![A dispute blocked because the customer text tried to give the agent orders](docs/screenshots/03-dispute-blocked.png)
+
+*A dispute handed to a person: the customer's text tried to give the agent orders, so one check failed.*
+
+![The Trust page with three headline numbers and the known gaps](docs/screenshots/04-trust-page.png)
+
+*The Trust page: three headline numbers, then the known gaps and the full results and audit log.*
+
 ## The app
 
-Four tabs:
+One inbox of cases. A case is a payout day with a problem, or a customer dispute.
 
-- **Payout check.** Pick a shop and a day. You get one plain answer first, then the numbers, then where the money went.
-- **Disputes.** The queue in deadline order, and for each dispute the customer's claim, the 7 safety checks with ticks and crosses, and the drafted reply or the note for the person who picks it up.
-- **Results.** How well both jobs work on the test data, the trick cases, and what is not tested yet.
-- **Audit log.** Every step the agent took, for every payout day and dispute.
+- **Cases inbox.** The list on the left has three groups. **Needs you** (red) shows the top 5, with a button to show all; **Done by agent** (green) holds what the agent already handled; **All fine** (grey) holds clean payout days.
+- **Every case has three layers.** A verdict (one sentence, one number, one button), one picture (a money bridge for a payout, 7 dots for a dispute), and a Details drawer with the proof, the full explanation, this case's audit steps and the Measured / Assumption / Needs testing labels.
+- **Guided demo.** A slim strip at the top steps through three cases: the Lakshmi Stores payout, a clean dispute, and a blocked injection attempt.
+- **Trust page.** Three headline numbers, the known gaps, and the full results and audit log.
 
 ## The 7 safety checks
 
@@ -79,7 +97,7 @@ streamlit run app.py
 
 No API key is needed. With none set, the app runs entirely offline. It opens on a saved measurement that is only used while it is still true. If the rules, data or thresholds change, the app measures again from scratch.
 
-To run the tests: `python -m pytest tests -q` (97 tests).
+To run the tests: `python -m pytest tests -q` (101 tests).
 
 If you change the rules or thresholds, rebuild the saved measurement with `python snapshot.py`. A test fails until you do.
 
