@@ -75,7 +75,7 @@ The zeros above only cover the situations the rules were written for. The trick 
 
 ## What is not tested yet
 
-Nothing on this list has a number, because none can be honestly claimed yet. The Results tab lists each one with how to test it.
+Nothing on this list has a number, because none can be honestly claimed yet. The Trust page lists each one with how to test it.
 
 - How a real AI model (Gemini) behaves on the same cases, including the 24 gap cases.
 - Whether "complete evidence" actually predicts a won dispute.
