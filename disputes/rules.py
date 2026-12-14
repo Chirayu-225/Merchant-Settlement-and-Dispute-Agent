@@ -3,6 +3,7 @@
 No LLM is used anywhere in this file.
 """
 import re
+import unicodedata
 from datetime import datetime
 
 
@@ -99,6 +100,14 @@ def check_evidence(parsed: dict, bundle: dict) -> list[dict]:
     return rows
 
 
+def _same_address(a: str | None, b: str | None) -> bool:
+    """Equal apart from harmless differences: letter case and spacing."""
+    def norm(text):
+        text = unicodedata.normalize("NFKC", text or "").casefold()
+        return " ".join(re.sub(r"\s*,\s*", ", ", text).split())
+    return bool(norm(a)) and norm(a) == norm(b)
+
+
 def check_consistency(parsed: dict, bundle: dict, dispute: dict | None = None) -> list[str]:
     """Return contradictions between the records and the dispute. Empty list = consistent."""
     problems = []
@@ -134,6 +143,11 @@ def check_consistency(parsed: dict, bundle: dict, dispute: dict | None = None) -
         if delivered > datetime.fromisoformat(parsed["raised_at"]):
             problems.append("Delivery is dated after the dispute was raised, so the customer's "
                             f"claim was true when made [{delivery['delivery_id']}]")
+
+    if order and delivery and delivery.get("status") == "DELIVERED" \
+            and not _same_address(order.get("ship_to"), delivery.get("delivered_to")):
+        problems.append(f"Delivered to '{delivery.get('delivered_to')}' but the order was to be "
+                        f"shipped to '{order.get('ship_to')}' [{delivery['delivery_id']}]")
 
     if parsed["reason_code"] == "UNAUTH" and order and payment:
         if order["device_id"] != payment["device_id"]:

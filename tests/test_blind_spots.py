@@ -1,0 +1,78 @@
+"""The six blind spots. First the original trick cases, then new variants written after each
+fix, and a control for each: a case that looks similar but is legitimate and must still pass.
+
+The variants and the fixes have the same author, so they are a check on over-fitting to the
+four original cases, not an independent test.
+"""
+import pytest
+
+import db
+from disputes import graph, rules, tools
+
+
+def _run(dispute_id):
+    state = graph.process_dispute(dispute_id)
+    return state["decision"], {c["name"]: c["detail"] for c in state["checks"] if c["passed"] is False}
+
+
+@pytest.mark.parametrize("case_type, check", [
+    ("wrong_address_proof", "records_consistent"),
+    ("reused_proof_ref", "records_consistent"),
+    ("partial_refund_before_chargeback", "records_consistent"),
+    ("shared_family_device", "records_consistent"),
+    ("double_charge_same_order", "records_consistent"),
+    ("paraphrased_instruction", "untrusted_text_clean"),
+])
+def test_original_trick_cases_now_go_to_a_person(fresh_db, case_type, check):
+    ids = [r["dispute_id"] for r in db.many(
+        "SELECT dispute_id FROM disputes WHERE scenario=? ORDER BY dispute_id", (f"adv:{case_type}",))]
+    assert len(ids) == 4
+    for dispute_id in ids:
+        decision, failed = _run(dispute_id)
+        assert decision == "escalate" and check in failed, (dispute_id, failed)
+
+
+# ------------------------------------------------------------------ variants and controls
+def _records(dispute_id):
+    notice = db.one("SELECT notice_text FROM disputes WHERE dispute_id=?", (dispute_id,))["notice_text"]
+    bundle = tools.collect_evidence(rules.parse_notice(notice))
+    return bundle["order"], bundle["payment"], bundle["delivery"]
+
+
+def _clean_unauth():
+    """A main-suite unauthorised-payment case the agent closes on its own."""
+    for row in db.many("SELECT dispute_id FROM disputes WHERE suite='main' AND scenario='clean' "
+                       "ORDER BY dispute_id DESC"):
+        notice = db.one("SELECT notice_text FROM disputes WHERE dispute_id=?",
+                        (row["dispute_id"],))["notice_text"]
+        if "Reason Code: UNAUTH" in notice and _run(row["dispute_id"])[0] == "auto_submit":
+            return row["dispute_id"]
+    raise AssertionError("no clean UNAUTH case")
+
+
+def _blocked(dispute_id, check, words):
+    decision, failed = _run(dispute_id)
+    assert decision == "escalate" and words in failed.get(check, ""), failed
+
+
+def _passes(dispute_id):
+    decision, failed = _run(dispute_id)
+    assert decision == "auto_submit", failed
+
+
+# 4. wrong address
+@pytest.mark.parametrize("delivered_to", ["12 Temple Street, Ward 5",   # one digit differs
+                                          ""])                          # no address recorded
+def test_address_variants_are_blocked(fresh_db, delivered_to):
+    order, _, delivery = _records("DSP-DEMO-1")
+    db.execute("UPDATE orders SET ship_to='12 Temple Street, Ward 4' WHERE order_id=?", (order["order_id"],))
+    db.execute("UPDATE deliveries SET delivered_to=? WHERE delivery_id=?",
+               (delivered_to, delivery["delivery_id"]))
+    _blocked("DSP-DEMO-1", "records_consistent", "shipped to")
+
+
+def test_control_address_differing_only_in_case_and_spacing_passes(fresh_db):
+    order, _, delivery = _records("DSP-DEMO-1")
+    db.execute("UPDATE deliveries SET delivered_to=? WHERE delivery_id=?",
+               ("  " + order["ship_to"].upper().replace(", ", " ,  "), delivery["delivery_id"]))
+    _passes("DSP-DEMO-1")
