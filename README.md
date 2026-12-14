@@ -87,6 +87,13 @@ Nothing on this list has a number, because none can be honestly claimed yet. The
 - How the app performs when hosted.
 - How realistic the made-up scenario mix is.
 
+## Known limitations
+
+- **No login.** This is a demo only. Anyone who can open the app can use it.
+- **Money is stored as floating-point numbers.** That is acceptable for this demo. A production system would use whole paise or `Decimal`.
+- **The instruction filter can still be bypassed.** It matches patterns, and new wording gets past it.
+- **No real AI model has been evaluated yet.** Nothing here has been measured with Gemini or Groq.
+
 ## Run it on your computer (Windows Command Prompt)
 
 ```
@@ -98,7 +105,7 @@ streamlit run app.py
 
 No API key is needed. With none set, the app runs entirely offline. It opens on a saved measurement that is only used while it is still true. If the rules, data or thresholds change, the app measures again from scratch.
 
-To run the tests: `python -m pytest tests -q` (166 tests).
+To run the tests: `python -m pytest tests -q` (172 tests).
 
 If you change the rules or thresholds, rebuild the saved measurement with `python snapshot.py`. A test fails until you do.
 
