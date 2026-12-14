@@ -30,23 +30,27 @@ def render(dry_run: bool, use_cache: bool) -> None:
               "payout errors were missed (on made-up data)",
               "good" if pg["missed_recoveries"] == 0 else "bad"),
              (f"{got_through} of {sum(r['cases'] for r in probes)}",
-              "trick cases got past the agent (known gaps)", "bad" if got_through else "good")]
+              "trick cases got past the agent (known gaps)" if got_through else
+              "trick cases got past the agent (the rules were fixed against these)",
+              "bad" if got_through else "good")]
     html('<div class="kpis">' + "".join(
         f'<div class="kpi {tone}"><div class="value">{escape(value)}</div>'
         f'<div class="label">{escape(text)}</div></div>' for value, text, tone in cards) + "</div>")
     measured("every number on this page")
 
-    section("Known gaps", "Where the agent is not safe yet. These come from the trick cases.")
+    section("Known gaps", "Where the agent is not safe yet.")
     gaps = [r for r in probes if r["wrong_auto_submissions"] > 0]
     if gaps:
         for r in gaps:
             html(f'<div class="card"><b>{results.TRICK_TITLES.get(r["type"], r["title"])}</b><br>'
                  f'{r["wrong_auto_submissions"]} of {r["cases"]} cases got past the agent. '
                  f'<span class="muted">{r["why"]}</span></div>')
+        verdict("warn", "The zeros above only cover the situations the rules were written for.",
+                "These gaps are the situations they were not.")
     else:
-        st.caption("No trick case got past the agent.")
-    verdict("warn", "The zeros above only cover the situations the rules were written for.",
-            "These gaps are the situations they were not.")
+        verdict("warn", "No trick case gets past now, but the rules were fixed against these cases.",
+                "Gaps nobody has thought of are not measured. The filter for instructions in customer "
+                "text is pattern matching, and new wording can get past it.")
 
     section("Full record")
     full, log = st.tabs(["Full results", "Audit log"])

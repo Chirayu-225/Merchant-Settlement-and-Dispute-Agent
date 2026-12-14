@@ -44,8 +44,11 @@ def render(dry_run: bool, use_cache: bool) -> None:
           ("Payout errors it missed", f"{pg['missed_recoveries']} of {pg['error_days']}",
            "days with a real error where no ticket was raised",
            "good" if pg["missed_recoveries"] == 0 else "bad")])
+    some = any(r["wrong_auto_submissions"] for r in adv)
     verdict("warn", "These zeros only cover the situations the rules were written for.",
-            "The trick cases further down test what happens outside them, and some get through.")
+            "The trick cases further down test what happens outside them, and some get through." if some
+            else "The trick cases further down are now among those situations, so they do not test "
+                 "what happens outside them.")
 
     section("Payout check", f"{pm['processed']} shop-days checked, {pm['days_with_planted_errors']} "
             f"with a planted error.")

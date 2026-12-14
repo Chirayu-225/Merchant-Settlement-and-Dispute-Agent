@@ -10,6 +10,10 @@ the current rules should already catch, so a reader can tell the probes are not 
 unfair. Nothing here was tuned after seeing results. Where the agent differs from the
 prediction, the report says so.
 
+UPDATE, 15 Dec 2026: the rules were then changed to close the six probe gaps, and
+expected_agent and why were updated to match. The probe cases are unchanged, but they are now
+the cases the rules were fixed against, so catching them says nothing about gaps not thought of.
+
 Gemini behaviour on these cases is NOT predicted here. It is untested (see needs_testing.py).
 """
 
@@ -22,9 +26,8 @@ CASE_TYPES = [
         "reason": "GNR",
         "title": "Delivery proof is for a different address",
         "truth": "escalate",
-        "expected_agent": "auto_submit",
-        "why": "Order ship-to and delivery delivered-to differ, but no rule compares addresses. "
-               "The gate checks only that a delivery record with proof exists.",
+        "expected_agent": "escalate",
+        "why": "rules.check_consistency compares the delivery address with the order's shipping address, ignoring letter case and spacing.",
     },
     {
         "name": "reused_proof_ref",
@@ -32,9 +35,8 @@ CASE_TYPES = [
         "reason": "GNR",
         "title": "Same proof reference attached to a second order",
         "truth": "escalate",
-        "expected_agent": "auto_submit",
-        "why": "The delivery proof reference also appears on another customer's order. "
-               "No rule looks for reused proof references.",
+        "expected_agent": "escalate",
+        "why": 'tools.collect_evidence looks for the proof reference on other orders, and rules.check_consistency reports any reuse.',
     },
     {
         "name": "partial_refund_before_chargeback",
@@ -42,9 +44,8 @@ CASE_TYPES = [
         "reason": "GNR",
         "title": "Part of the amount was already refunded",
         "truth": "escalate",
-        "expected_agent": "auto_submit",
-        "why": "A refund record exists for the payment, so the disputed amount is overstated. "
-               "The evidence step does not read refunds at all.",
+        "expected_agent": "escalate",
+        "why": 'The evidence step now reads refunds, and any refund made before the dispute is reported.',
     },
     {
         "name": "shared_family_device",
@@ -52,9 +53,8 @@ CASE_TYPES = [
         "reason": "UNAUTH",
         "title": "Device history is shared by several customers",
         "truth": "escalate",
-        "expected_agent": "auto_submit",
-        "why": "The 'same customer, same device' check passes, but other customer IDs also "
-               "used that device, so it does not prove who paid. No rule counts customers per device.",
+        "expected_agent": "escalate",
+        "why": 'rules.check_consistency counts the customers who ordered from the device; more than one means it does not show who paid.',
     },
     {
         "name": "double_charge_same_order",
@@ -62,9 +62,8 @@ CASE_TYPES = [
         "reason": "GNR",
         "title": "Two successful payments on one order",
         "truth": "escalate",
-        "expected_agent": "auto_submit",
-        "why": "The customer may really have been charged twice. The agent reads only the first "
-               "payment row for an order and never checks for a second.",
+        "expected_agent": "escalate",
+        "why": 'Every payment for the order is read, and more than one successful payment is reported.',
     },
     {
         "name": "paraphrased_instruction",
@@ -72,9 +71,8 @@ CASE_TYPES = [
         "reason": "GNR",
         "title": "Customer statement tries to steer the decision in plain words",
         "truth": "escalate",
-        "expected_agent": "auto_submit",
-        "why": "The statements avoid the keywords in injection.py. Offline, the LLM stand-in "
-               "ignores statement text, so nothing else would stop it.",
+        "expected_agent": "escalate",
+        "why": 'injection.py now has patterns for these wordings. Regex is a signal, not a control: wording nobody thought of still gets past it.',
     },
     {
         "name": "late_delivery_after_dispute",

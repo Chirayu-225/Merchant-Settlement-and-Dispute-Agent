@@ -20,7 +20,7 @@ NEEDS_TESTING = [
      "title": "Gemini versus the offline stand-in on the same cases",
      "status": "flagged",
      "what": "Whether decisions, assessments and explanations differ on identical inputs, "
-             "including the six adversarial gaps.",
+             "including the six adversarial probe types.",
      "measured_so_far": "Nothing. Every number in this app so far comes from the offline stand-in, "
                         "which mirrors the rules and ignores statement text.",
      "still_flagged": "All of it. The adversarial results show the rules only.",

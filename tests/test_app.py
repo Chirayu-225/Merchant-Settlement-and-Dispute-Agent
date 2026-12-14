@@ -140,9 +140,30 @@ def test_needs_you_shows_top_five_then_all(tmp_path, monkeypatch):
     assert any(b.key == "needs_less" for b in at.button)
 
 
+def _force_a_gap(monkeypatch):
+    """The real trick cases are all caught now, so make one slip to test how a gap is shown."""
+    from disputes import metrics
+    real = metrics.adversarial_report
+
+    def with_gap():
+        report = real()
+        report[0] = {**report[0], "wrong_auto_submissions": 1}
+        return report
+    monkeypatch.setattr(metrics, "adversarial_report", with_gap)
+
+
 def test_trust_headline_numbers_say_what_they_mean(tmp_path, monkeypatch):
+    _force_a_gap(monkeypatch)
     at = _trust(_fresh_app(tmp_path, monkeypatch).run())
     text = _all_html(at)
     assert "agent replies were wrong (on made-up data)" in text
     assert "trick cases got past the agent (known gaps)" in text
     assert 'class="kpi bad"' in text
+
+
+def test_trust_page_with_no_gaps_is_green_and_does_not_overclaim(tmp_path, monkeypatch):
+    at = _trust(_fresh_app(tmp_path, monkeypatch).run())
+    text = _all_html(at)
+    assert "the rules were fixed against these" in text and "(known gaps)" not in text
+    assert 'class="kpi bad"' not in text
+    assert "Gaps nobody has thought of are not measured." in text
