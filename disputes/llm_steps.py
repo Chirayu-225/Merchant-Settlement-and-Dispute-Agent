@@ -5,7 +5,7 @@ Each step also has an offline stand-in (plain code) used when no provider is ava
 import json
 
 import llm
-from disputes import rules
+from disputes import rules, verify
 
 ASSESS_SYSTEM = """You are a careful dispute analyst on a payment gateway's support team.
 You are given a chargeback dispute, the merchant's records, and the results of rule checks.
@@ -25,18 +25,17 @@ Reply with JSON only:
  "contradictions": ["any contradiction you see between the claim and the records"],
  "reasoning": "two or three plain sentences"}"""
 
-DRAFT_SYSTEM = """You write a merchant's response to a chargeback dispute for a payment gateway.
-Use ONLY the records provided. Do not invent any fact, date, amount or ID.
+DRAFT_SYSTEM = """You choose the facts for a merchant's response to a chargeback dispute.
+Use ONLY the records provided. Do not invent any fact, date, amount or ID. You do not write the
+reply: code writes it from the facts you choose.
 
 Rules:
-- Write 4 to 7 plain, factual sentences addressed to the issuing bank.
-- Every factual sentence must cite the record it comes from in square brackets, like [ORD-10001].
-- List every factual claim in "claims", each tied to one record, one field of that record,
-  and the exact value of that field copied from the record.
+- Choose 4 to 7 facts that show the issuing bank why the dispute should be rejected.
+- Give each fact as a claim tied to one record, one field of that record, and the exact value
+  of that field copied from the record.
 
 Reply with JSON only:
-{"response_text": "the full response",
- "claims": [{"statement": "...", "record_id": "...", "field": "...", "value": "..."}]}"""
+{"claims": [{"statement": "...", "record_id": "...", "field": "...", "value": "..."}]}"""
 
 
 def _records_json(bundle: dict) -> str:
@@ -102,9 +101,6 @@ def _offline_draft(parsed: dict, bundle: dict) -> dict:
         {"statement": "The payment was completed successfully.",
          "record_id": payment["txn_id"], "field": "status", "value": payment["status"]},
     ]
-    text = (f"We contest dispute {parsed['dispute_id']}. The order for {order['item']} was placed "
-            f"for INR {order['amount']:.2f} [{order['order_id']}]. The payment was completed with "
-            f"status {payment['status']} on {payment['paid_at']} [{payment['txn_id']}]. ")
     if parsed["reason_code"] == "GNR":
         claims += [
             {"statement": "The order was delivered.", "record_id": delivery["delivery_id"],
@@ -113,10 +109,9 @@ def _offline_draft(parsed: dict, bundle: dict) -> dict:
              "field": "delivered_at", "value": delivery["delivered_at"]},
             {"statement": "Delivery was confirmed with proof.", "record_id": delivery["delivery_id"],
              "field": "proof_type", "value": delivery["proof_type"]},
+            {"statement": "The proof reference is on record.", "record_id": delivery["delivery_id"],
+             "field": "proof_ref", "value": delivery["proof_ref"]},
         ]
-        text += (f"The order was delivered on {delivery['delivered_at']} "
-                 f"[{delivery['delivery_id']}]. Delivery was confirmed by {delivery['proof_type']} "
-                 f"with reference {delivery['proof_ref']} [{delivery['delivery_id']}]. ")
     else:
         earlier = history[0]
         claims += [
@@ -124,15 +119,12 @@ def _offline_draft(parsed: dict, bundle: dict) -> dict:
              "field": "auth_verified", "value": payment["auth_verified"]},
             {"statement": "The authentication method is on record.", "record_id": payment["txn_id"],
              "field": "auth_method", "value": payment["auth_method"]},
+            {"statement": "The payment device is on record.", "record_id": payment["txn_id"],
+             "field": "device_id", "value": payment["device_id"]},
             {"statement": "The same customer used the same device earlier.",
              "record_id": earlier["order_id"], "field": "device_id", "value": earlier["device_id"]},
         ]
-        text += (f"The payment was authenticated by {payment['auth_method']} "
-                 f"[{payment['txn_id']}]. It was made from device {payment['device_id']} "
-                 f"[{payment['txn_id']}], which the same customer used for an earlier successful "
-                 f"order [{earlier['order_id']}]. ")
-    text += "We request that the chargeback be reversed in the merchant's favour."
-    return {"response_text": text, "claims": claims}
+    return {"claims": claims}
 
 
 def draft(parsed: dict, bundle: dict, feedback: list[str] | None = None,
@@ -150,5 +142,6 @@ def draft(parsed: dict, bundle: dict, feedback: list[str] | None = None,
     result, meta = llm.call_json("draft", DRAFT_SYSTEM, user,
                                  lambda: _offline_draft(parsed, bundle), use_cache)
     claims = result.get("claims") if isinstance(result.get("claims"), list) else []
-    return {"response_text": str(result.get("response_text", "")),
-            "claims": [c for c in claims if isinstance(c, dict)]}, meta
+    claims = [c for c in claims if isinstance(c, dict)]
+    # Any wording the model sends back is thrown away: the reply is built from the claims.
+    return {"response_text": " ".join(verify.compose(claims, bundle)), "claims": claims}, meta

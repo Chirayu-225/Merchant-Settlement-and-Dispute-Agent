@@ -134,7 +134,10 @@ def build_graph(steps=llm_steps):
                 "llm_calls": state.get("llm_calls", []) + [meta]}
 
     def n_verify(state: State) -> dict:
-        ok, problems = verify.verify_draft(state["draft"], tools.records_by_id(state["bundle"]))
+        claims_ok, problems = verify.verify_draft(state["draft"],
+                                                  tools.records_by_id(state["bundle"]))
+        text_ok, text_problems = verify.verify_text(state["draft"], state["bundle"])
+        ok, problems = claims_ok and text_ok, problems + text_problems
         audit(state["dispute_id"], "verify", {"ok": ok, "problems": problems})
         return {"verify_ok": ok, "verify_problems": problems}
 

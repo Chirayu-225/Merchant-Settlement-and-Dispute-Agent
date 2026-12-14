@@ -49,3 +49,69 @@ def verify_draft(draft: dict, records: dict) -> tuple[bool, list[str]]:
             problems.append(f"Claim says {record_id}.{field} is '{claim.get('value')}', but the "
                             f"record says '{records[record_id][field]}'.")
     return (len(problems) == 0, problems)
+
+
+# ------------------------------------------------------------------ the reply text itself
+_ID_FIELD = {"order": "order_id", "payment": "txn_id", "delivery": "delivery_id"}
+_LABELS = {"ship_to": "shipping address", "delivered_to": "delivery address",
+           "delivered_at": "delivery time", "paid_at": "payment time", "created_at": "order time",
+           "proof_ref": "proof reference", "proof_type": "proof type", "device_id": "device",
+           "auth_method": "authentication method", "auth_verified": "authentication verified"}
+
+
+def _shown(field: str, value) -> str:
+    """A record value as it appears in the reply."""
+    if field == "auth_verified":
+        return "yes" if value else "no"
+    if field == "amount":
+        return f"INR {float(value):.2f}"
+    return " ".join(str(value).split())
+
+
+def compose(claims: list[dict], bundle: dict) -> list[str]:
+    """The sentences a reply may consist of: one per claim, built from the RECORD's value (never
+    the model's), each ending in the record it came from, between a fixed opening and closing."""
+    order = bundle.get("order")
+    if not order:
+        return []
+    records, earlier = {}, set()
+    for kind, id_field in _ID_FIELD.items():
+        record = bundle.get(kind)
+        if record:
+            records[record[id_field]] = (record, kind)
+    for record in bundle.get("history") or []:
+        records[record["order_id"]] = (record, "earlier order")
+        earlier.add(record["order_id"])
+
+    oid = order["order_id"]
+    sentences = [f"We contest the chargeback on order {oid} [{oid}]."]
+    for claim in claims:
+        record_id, field = claim.get("record_id"), claim.get("field")
+        if record_id not in records or records[record_id][0].get(field) in (None, ""):
+            continue
+        record, kind = records[record_id]
+        about = ("An earlier successful order by the same customer"
+                 if record_id in earlier else f"The {kind} record")
+        label = _LABELS.get(field, str(field).replace("_", " "))
+        sentence = f"{about} shows {label}: {_shown(field, record[field])} [{record_id}]."
+        if sentence not in sentences:
+            sentences.append(sentence)
+    sentences.append("We request that the chargeback be reversed in the merchant's favour "
+                     f"[{oid}].")
+    return sentences
+
+
+def verify_text(draft: dict, bundle: dict) -> tuple[bool, list[str]]:
+    """Every part of the reply must be a sentence that code can rebuild from the claims. Anything
+    else (an added fact, a changed number, a missing citation) is left over and rejected."""
+    remainder = str(draft.get("response_text", ""))
+    if len(compose(draft.get("claims", []), bundle)) <= 2:  # opening and closing only
+        return False, ["No claim gives the reply a fact from the records."]
+    # Longest first, so one sentence cannot break up another that contains it.
+    for sentence in sorted(compose(draft.get("claims", []), bundle), key=len, reverse=True):
+        remainder = remainder.replace(sentence, " ", 1)
+    remainder = " ".join(remainder.split())
+    if remainder:
+        return False, [f"The reply contains text that no verified claim supports: "
+                       f"'{remainder[:200]}'"]
+    return True, []
