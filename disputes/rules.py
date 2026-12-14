@@ -149,6 +149,10 @@ def check_consistency(parsed: dict, bundle: dict, dispute: dict | None = None) -
         problems.append(f"Delivered to '{delivery.get('delivered_to')}' but the order was to be "
                         f"shipped to '{order.get('ship_to')}' [{delivery['delivery_id']}]")
 
+    if delivery and bundle.get("proof_reused_on"):
+        problems.append(f"Proof reference {delivery['proof_ref']} is also used for order "
+                        f"{', '.join(bundle['proof_reused_on'])} [{delivery['delivery_id']}]")
+
     if parsed["reason_code"] == "UNAUTH" and order and payment:
         if order["device_id"] != payment["device_id"]:
             problems.append(f"Payment device {payment['device_id']} differs from order device "

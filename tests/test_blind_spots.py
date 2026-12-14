@@ -76,3 +76,23 @@ def test_control_address_differing_only_in_case_and_spacing_passes(fresh_db):
     db.execute("UPDATE deliveries SET delivered_to=? WHERE delivery_id=?",
                ("  " + order["ship_to"].upper().replace(", ", " ,  "), delivery["delivery_id"]))
     _passes("DSP-DEMO-1")
+
+
+# 5. reused proof reference
+def _add_delivery(order_id, delivery_id, proof_ref):
+    db.execute("INSERT INTO deliveries (delivery_id, order_id, status, delivered_at, proof_type, "
+               "proof_ref, delivered_to) VALUES (?,?,?,?,?,?,?)",
+               (delivery_id, order_id, "DELIVERED", "2026-10-01T10:00:00", "OTP", proof_ref, "elsewhere"))
+
+
+@pytest.mark.parametrize("disguise", [lambda ref: ref.lower(), lambda ref: f"  {ref} "])
+def test_reused_proof_variants_are_blocked(fresh_db, disguise):
+    _, _, delivery = _records("DSP-DEMO-1")
+    _add_delivery("ORD-OTHER-SHOP", "DLV-OTHER", disguise(delivery["proof_ref"]))
+    _blocked("DSP-DEMO-1", "records_consistent", "also used for order ORD-OTHER-SHOP")
+
+
+def test_control_a_similar_but_different_proof_reference_passes(fresh_db):
+    _, _, delivery = _records("DSP-DEMO-1")
+    _add_delivery("ORD-OTHER-SHOP", "DLV-OTHER", delivery["proof_ref"] + "1")
+    _passes("DSP-DEMO-1")

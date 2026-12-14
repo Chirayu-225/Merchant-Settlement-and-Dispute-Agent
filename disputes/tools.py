@@ -18,6 +18,15 @@ def get_delivery(order_id: str) -> dict | None:
     return db.one("SELECT * FROM deliveries WHERE order_id=?", (order_id,))
 
 
+def get_orders_sharing_proof(proof_ref: str | None, order_id: str) -> list[str]:
+    """Other orders whose delivery carries the same proof reference."""
+    if not (proof_ref or "").strip():
+        return []
+    rows = db.many("SELECT order_id FROM deliveries WHERE UPPER(TRIM(proof_ref))=UPPER(TRIM(?)) "
+                   "AND order_id<>? ORDER BY order_id", (proof_ref, order_id))
+    return [r["order_id"] for r in rows]
+
+
 def get_customer_history(customer_id: str, device_id: str, before: str, exclude_order: str) -> list[dict]:
     """Earlier orders by the same customer on the same device that were paid successfully."""
     return db.many(
@@ -37,7 +46,9 @@ def collect_evidence(parsed: dict) -> dict:
     if order:
         history = get_customer_history(order["customer_id"], order["device_id"],
                                        order["created_at"], order["order_id"])
-    return {"order": order, "payment": payment, "delivery": delivery, "history": history}
+    shared = get_orders_sharing_proof(delivery and delivery["proof_ref"], parsed["order_id"])
+    return {"order": order, "payment": payment, "delivery": delivery, "history": history,
+            "proof_reused_on": shared}
 
 
 def records_by_id(bundle: dict) -> dict:
