@@ -78,7 +78,8 @@ def render(dry_run: bool, use_cache: bool) -> None:
     kpis([("Trick cases", total, f"{len(probe_rows)} gap types and {len(adv) - len(probe_rows)} "
                                   f"control types, 4 cases each", ""),
           ("Got past the agent", f"{got_through} of {sum(r['cases'] for r in probe_rows)}",
-           "gap cases it answered when a person should have", "bad" if got_through else "good"),
+           "gap cases it answered when a person should have. The same author wrote the cases and "
+           "the fixes, so this is not independent evidence", "bad" if got_through else ""),
           ("Controls handled correctly",
            f"{sum(r['escalated'] for r in adv if r['kind'] == 'control')} of "
            f"{sum(r['cases'] for r in adv if r['kind'] == 'control')}",

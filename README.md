@@ -67,7 +67,7 @@ Every number below was measured by running the code on the made-up data, with th
 **Trick cases:** 32 cases built to find gaps in my own rules. 6 are gap types and 2 are controls, 4 cases each.
 - **First run (21 Nov 2026): all 24 gap cases got past the agent.** It replied when a person should have, for example when the delivery proof was for a different address or part of the money was already refunded.
 - **After changing the rules (15 Dec 2026): 0 of the 24 get past.** All 8 control cases are still caught.
-- This is not independent evidence. The rules were changed to close exactly these gaps. I added new variants and legitimate look-alike cases to the tests, but I wrote those too.
+- **0 getting through is not independent evidence.** The same person (me) wrote the trick cases and the fixes, and the rules were changed to close exactly these gaps. I added new variants and legitimate look-alike cases to the tests alongside the fixes, but I wrote those too.
 - **The filter for instructions hidden in customer text is still easy to get past.** It matches patterns. After finishing it I tried 6 new wordings, including one with a look-alike letter, and all 6 got through. It is a warning signal, not a control.
 
 The zeros above only cover the situations the rules were written for. Gaps nobody has thought of are not measured. The offline stand-in follows the rules, so these results describe the rules, not an AI model.
@@ -98,7 +98,7 @@ streamlit run app.py
 
 No API key is needed. With none set, the app runs entirely offline. It opens on a saved measurement that is only used while it is still true. If the rules, data or thresholds change, the app measures again from scratch.
 
-To run the tests: `python -m pytest tests -q` (150 tests).
+To run the tests: `python -m pytest tests -q` (166 tests).
 
 If you change the rules or thresholds, rebuild the saved measurement with `python snapshot.py`. A test fails until you do.
 

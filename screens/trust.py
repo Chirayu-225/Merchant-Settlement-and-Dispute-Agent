@@ -10,6 +10,13 @@ from product import guardrails
 from screens import audit, results
 from screens.common import html, measured, section, verdict
 
+# Shown on the trick-case card itself. The filter figure was checked by hand on 15 Dec 2026, not
+# recomputed here; tests/test_filter_claim.py fails if those six wordings stop getting through.
+NOT_INDEPENDENT = ("Not independent evidence: the same author wrote the trick cases and the fixes, "
+                   "and the rules were fixed against these.")
+FILTER_WEAK = ("The instruction filter is still easy to bypass: 6 new wordings all got through "
+               "(checked by hand, 15 Dec 2026).")
+
 
 def render(dry_run: bool, use_cache: bool) -> None:
     pm = payout_metrics.compute_metrics()
@@ -23,19 +30,22 @@ def render(dry_run: bool, use_cache: bool) -> None:
     got_through = sum(r["wrong_auto_submissions"] for r in probes)
 
     section("Can I trust the agent?", "Three numbers. Zero is the goal for all three.")
+    # (number, what it counts, colour, caveats). No green for the trick cases: a zero there
+    # only says the rules now catch what they were written to catch.
     cards = [(f"{dm['wrong_auto_submissions']} of {dm['auto_submitted']}",
               "agent replies were wrong (on made-up data)",
-              "good" if dm["wrong_auto_submissions"] == 0 else "bad"),
+              "good" if dm["wrong_auto_submissions"] == 0 else "bad", []),
              (f"{pg['missed_recoveries']} of {pg['error_days']}",
               "payout errors were missed (on made-up data)",
-              "good" if pg["missed_recoveries"] == 0 else "bad"),
+              "good" if pg["missed_recoveries"] == 0 else "bad", []),
              (f"{got_through} of {sum(r['cases'] for r in probes)}",
-              "trick cases got past the agent (known gaps)" if got_through else
-              "trick cases got past the agent (the rules were fixed against these)",
-              "bad" if got_through else "good")]
+              "trick cases got past the agent" + (" (known gaps)" if got_through else ""),
+              "bad" if got_through else "", [NOT_INDEPENDENT, FILTER_WEAK])]
     html('<div class="kpis">' + "".join(
         f'<div class="kpi {tone}"><div class="value">{escape(value)}</div>'
-        f'<div class="label">{escape(text)}</div></div>' for value, text, tone in cards) + "</div>")
+        f'<div class="label">{escape(text)}</div>'
+        + "".join(f'<div class="note">{escape(c)}</div>' for c in caveats)
+        + "</div>" for value, text, tone, caveats in cards) + "</div>")
     measured("every number on this page")
 
     section("Known gaps", "Where the agent is not safe yet.")
