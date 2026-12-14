@@ -139,7 +139,10 @@ def build_graph(steps=llm_steps):
         claims_ok, problems = verify.verify_draft(state["draft"],
                                                   tools.records_by_id(state["bundle"]))
         text_ok, text_problems = verify.verify_text(state["draft"], state["bundle"])
-        ok, problems = claims_ok and text_ok, problems + text_problems
+        missing = verify.missing_facts(state["draft"], state["parsed"]["reason_code"],
+                                       state["bundle"])
+        ok = claims_ok and text_ok and not missing
+        problems = problems + text_problems + missing
         audit(state["dispute_id"], "verify", {"ok": ok, "problems": problems})
         return {"verify_ok": ok, "verify_problems": problems}
 

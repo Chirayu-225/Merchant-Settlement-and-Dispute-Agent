@@ -30,7 +30,8 @@ Use ONLY the records provided. Do not invent any fact, date, amount or ID. You d
 reply: code writes it from the facts you choose.
 
 Rules:
-- Choose 4 to 7 facts that show the issuing bank why the dispute should be rejected.
+- Include every fact listed under "Required facts" in the request. Code rejects the reply
+  without them. You may add other facts that help, but never leave a required one out.
 - Give each fact as a claim tied to one record, one field of that record, and the exact value
   of that field copied from the record.
 
@@ -134,7 +135,10 @@ def draft(parsed: dict, bundle: dict, feedback: list[str] | None = None,
         f"Write the merchant's response contesting dispute {parsed['dispute_id']}.\n"
         f"Reason: {parsed['reason_code']} ({reason})\n"
         f"Disputed amount: INR {parsed['amount']:.2f}\n\n"
-        f"Records:\n{_records_json(bundle)}"
+        f"Required facts (record: field):\n"
+        + "".join(f"- {kind}: {field}\n"
+                  for kind, field in verify.REQUIRED_FACTS.get(parsed["reason_code"], []))
+        + f"\nRecords:\n{_records_json(bundle)}"
     )
     if feedback:
         user += ("\n\nYour previous draft failed the citation check. Fix these problems:\n- "

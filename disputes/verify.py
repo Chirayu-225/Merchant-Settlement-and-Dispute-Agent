@@ -101,6 +101,34 @@ def compose(claims: list[dict], bundle: dict) -> list[str]:
     return sentences
 
 
+# The facts a reply cannot go without, per reason code. Fixed here, not chosen by the model.
+# "earlier order" is a successful order by the same customer on the same device.
+REQUIRED_FACTS = {
+    "GNR": [("order", "amount"), ("payment", "status"), ("delivery", "status"),
+            ("delivery", "delivered_at"), ("delivery", "proof_type")],
+    "UNAUTH": [("order", "amount"), ("payment", "status"), ("payment", "auth_method"),
+               ("payment", "auth_verified"), ("earlier order", "device_id")],
+}
+
+
+def missing_facts(draft: dict, reason_code: str, bundle: dict) -> list[str]:
+    """One problem per required fact the draft's claims do not bring into the reply."""
+    claimed = {(c.get("record_id"), c.get("field")) for c in draft.get("claims", [])}
+    problems = []
+    for kind, field in REQUIRED_FACTS.get(reason_code, []):
+        if kind == "earlier order":
+            records = bundle.get("history") or []
+        else:
+            records = [bundle[kind]] if bundle.get(kind) else []
+        id_field = _ID_FIELD.get(kind, "order_id")
+        # An empty value would be left out of the reply, so it does not count as present.
+        if not any((r[id_field], field) in claimed and r.get(field) not in (None, "")
+                   for r in records):
+            problems.append(f"A required fact is missing: {kind} {_LABELS.get(field, field)} "
+                            f"(field '{field}').")
+    return problems
+
+
 def verify_text(draft: dict, bundle: dict) -> tuple[bool, list[str]]:
     """Every part of the reply must be a sentence that code can rebuild from the claims. Anything
     else (an added fact, a changed number, a missing citation) is left over and rejected."""
