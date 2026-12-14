@@ -89,15 +89,25 @@ def records_by_id(bundle: dict) -> dict:
     return index
 
 
+def real_submission(dispute_id: str, conn=None) -> dict | None:
+    """The reply that was really sent, if any. Dry-run rows do not count."""
+    sql = "SELECT * FROM submissions WHERE dispute_id=? AND dry_run=0"
+    if conn is None:
+        return db.one(sql, (dispute_id,))
+    row = conn.execute(sql, (dispute_id,)).fetchone()
+    return dict(row) if row else None
+
+
 def submit_dispute_response(dispute_id: str, response_text: str, dry_run: bool) -> dict:
     """Submit a dispute response. Idempotent: a dispute can be really submitted only once."""
-    existing = db.one("SELECT * FROM submissions WHERE dispute_id=?", (dispute_id,))
-    if existing and not existing["dry_run"]:
-        return {"status": "ALREADY_SUBMITTED", "dispute_id": dispute_id, "duplicate": True,
-                "dry_run": False, "submitted_at": existing["submitted_at"]}
-    submitted_at = db.now().isoformat(timespec="seconds")
-    db.execute(
-        "INSERT OR REPLACE INTO submissions (dispute_id, response_text, submitted_at, dry_run) "
-        "VALUES (?,?,?,?)", (dispute_id, response_text, submitted_at, 1 if dry_run else 0))
+    with db.transaction() as conn:  # the check and the write must not be separable
+        existing = real_submission(dispute_id, conn)
+        if existing:
+            return {"status": "ALREADY_SUBMITTED", "dispute_id": dispute_id, "duplicate": True,
+                    "dry_run": False, "submitted_at": existing["submitted_at"]}
+        submitted_at = db.now().isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT OR REPLACE INTO submissions (dispute_id, response_text, submitted_at, dry_run) "
+            "VALUES (?,?,?,?)", (dispute_id, response_text, submitted_at, 1 if dry_run else 0))
     return {"status": "DRY_RUN_OK" if dry_run else "SUBMITTED", "dispute_id": dispute_id,
             "duplicate": False, "dry_run": dry_run, "submitted_at": submitted_at}

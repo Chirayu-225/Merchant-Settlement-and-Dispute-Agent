@@ -2,6 +2,7 @@
 the LLM cache."""
 import json
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime
 
 import config
@@ -109,6 +110,24 @@ def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(str(config.DB_PATH))
     conn.row_factory = sqlite3.Row
     return conn
+
+
+@contextmanager
+def transaction():
+    """One connection that holds the write lock from its first read to the commit, so no other
+    writer can act on what was read before it is written."""
+    conn = connect()
+    conn.isolation_level = None  # begin and commit by hand
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield conn
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
 
 
 def init_schema() -> None:
