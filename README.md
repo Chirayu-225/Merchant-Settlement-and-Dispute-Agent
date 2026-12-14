@@ -52,7 +52,7 @@ The ₹5,000 limit and the 48-hour buffer are demo choices, not Paytm rules.
 
 ## Results
 
-Every number below was measured by running the code on the made-up data, with the offline stand-in (no AI model) on 21 Nov 2026. The app shows the same figures with their labels.
+Every number below was measured by running the code on the made-up data, with the offline stand-in (no AI model) on 15 Dec 2026. The app shows the same figures with their labels.
 
 **Payout check:** 84 shop-days, 18 with a planted error.
 - 18 of 18 errors caught.
@@ -64,12 +64,13 @@ Every number below was measured by running the code on the made-up data, with th
 - 20 replied to by the agent, 37 handed to a person.
 - 0 of the 20 replies were wrong.
 
-**Trick cases:** 32 cases built to find gaps in my own rules. I wrote down what I expected before running them. 6 are gaps and 2 are controls, 4 cases each.
-- **All 24 gap cases got past the agent.** It replied when a person should have. Examples: the delivery proof is for a different address, the same proof is reused on another order, part of the money was already refunded.
-- All 8 control cases were caught correctly.
-- Every result matched my prediction, so these are known gaps, not surprises.
+**Trick cases:** 32 cases built to find gaps in my own rules. 6 are gap types and 2 are controls, 4 cases each.
+- **First run (21 Nov 2026): all 24 gap cases got past the agent.** It replied when a person should have, for example when the delivery proof was for a different address or part of the money was already refunded.
+- **After changing the rules (15 Dec 2026): 0 of the 24 get past.** All 8 control cases are still caught.
+- This is not independent evidence. The rules were changed to close exactly these gaps. I added new variants and legitimate look-alike cases to the tests, but I wrote those too.
+- **The filter for instructions hidden in customer text is still easy to get past.** It matches patterns. After finishing it I tried 6 new wordings, including one with a look-alike letter, and all 6 got through. It is a warning signal, not a control.
 
-The zeros above only cover the situations the rules were written for. The trick cases show what happens outside them. The offline stand-in follows the rules, so these results describe the rules, not an AI model.
+The zeros above only cover the situations the rules were written for. Gaps nobody has thought of are not measured. The offline stand-in follows the rules, so these results describe the rules, not an AI model.
 
 **One more measured result:** the check that every number in an explanation comes from the records rejected 5 of 16 honest sentences I wrote (for example "GST at 18%" or a rounded amount). It is strict by design, and it means a real AI model's text would be rejected more often than it should be.
 
@@ -97,7 +98,7 @@ streamlit run app.py
 
 No API key is needed. With none set, the app runs entirely offline. It opens on a saved measurement that is only used while it is still true. If the rules, data or thresholds change, the app measures again from scratch.
 
-To run the tests: `python -m pytest tests -q` (101 tests).
+To run the tests: `python -m pytest tests -q` (150 tests).
 
 If you change the rules or thresholds, rebuild the saved measurement with `python snapshot.py`. A test fails until you do.
 
