@@ -136,6 +136,13 @@ def check_consistency(parsed: dict, bundle: dict, dispute: dict | None = None) -
         if payment["status"] != "SUCCESS":
             problems.append(f"Payment status is {payment['status']}, not SUCCESS [{payment['txn_id']}]")
 
+    # Refunds are dated by day, so one made on the day of the dispute counts as before it.
+    for refund in bundle.get("refunds") or []:
+        if refund["settlement_date"] <= parsed["raised_at"][:10]:
+            problems.append(f"Rs {refund['amount']:.2f} was already refunded on "
+                            f"{refund['settlement_date']}, so the disputed amount is overstated "
+                            f"[{refund['refund_id']}]")
+
     if parsed["reason_code"] == "GNR" and delivery and delivery.get("delivered_at"):
         delivered = datetime.fromisoformat(delivery["delivered_at"])
         if payment and delivered < datetime.fromisoformat(payment["paid_at"]):

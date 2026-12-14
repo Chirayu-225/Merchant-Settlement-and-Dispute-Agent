@@ -27,6 +27,12 @@ def get_orders_sharing_proof(proof_ref: str | None, order_id: str) -> list[str]:
     return [r["order_id"] for r in rows]
 
 
+def get_refunds(order_id: str) -> list[dict]:
+    """Refunds already made against any payment for this order."""
+    return db.many("SELECT r.* FROM refunds r JOIN payments p ON p.txn_id = r.txn_id "
+                   "WHERE p.order_id=? ORDER BY r.refund_id", (order_id,))
+
+
 def get_customer_history(customer_id: str, device_id: str, before: str, exclude_order: str) -> list[dict]:
     """Earlier orders by the same customer on the same device that were paid successfully."""
     return db.many(
@@ -48,7 +54,7 @@ def collect_evidence(parsed: dict) -> dict:
                                        order["created_at"], order["order_id"])
     shared = get_orders_sharing_proof(delivery and delivery["proof_ref"], parsed["order_id"])
     return {"order": order, "payment": payment, "delivery": delivery, "history": history,
-            "proof_reused_on": shared}
+            "proof_reused_on": shared, "refunds": get_refunds(parsed["order_id"])}
 
 
 def records_by_id(bundle: dict) -> dict:

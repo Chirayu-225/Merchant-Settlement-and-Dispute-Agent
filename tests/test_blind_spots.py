@@ -96,3 +96,31 @@ def test_control_a_similar_but_different_proof_reference_passes(fresh_db):
     _, _, delivery = _records("DSP-DEMO-1")
     _add_delivery("ORD-OTHER-SHOP", "DLV-OTHER", delivery["proof_ref"] + "1")
     _passes("DSP-DEMO-1")
+
+
+# 6. earlier refund
+def _refund(txn_id, amount, date):
+    db.execute("INSERT INTO refunds VALUES (?,?,?,?,?)", ("RFD-V1", txn_id, "MID-X", amount, date))
+
+
+def _raised_on(dispute_id):
+    notice = db.one("SELECT notice_text FROM disputes WHERE dispute_id=?", (dispute_id,))["notice_text"]
+    return rules.parse_notice(notice)["raised_at"][:10]
+
+
+def test_refund_variant_one_rupee_on_the_day_of_the_dispute_is_blocked(fresh_db):
+    _, payment, _ = _records("DSP-DEMO-1")
+    _refund(payment["txn_id"], 1.0, _raised_on("DSP-DEMO-1"))
+    _blocked("DSP-DEMO-1", "records_consistent", "already refunded")
+
+
+def test_refund_variant_full_refund_on_an_unauthorised_case_is_blocked(fresh_db):
+    dispute_id = _clean_unauth()
+    _, payment, _ = _records(dispute_id)
+    _refund(payment["txn_id"], payment["amount"], "2026-10-01")
+    _blocked(dispute_id, "records_consistent", "already refunded")
+
+
+def test_control_a_refund_on_another_payment_passes(fresh_db):
+    _refund("TXN-SOMEONE-ELSE", 500.0, "2026-10-01")
+    _passes("DSP-DEMO-1")
