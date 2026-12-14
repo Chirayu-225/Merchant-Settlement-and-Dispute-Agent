@@ -157,23 +157,33 @@ def build_graph(steps=llm_steps):
                                                 state["draft"]["response_text"],
                                                 state.get("dry_run", True))
         status = "DRY_RUN_READY" if outcome["dry_run"] else "AUTO_SUBMITTED"
-        db.execute("UPDATE disputes SET status=? WHERE dispute_id=?", (status, state["dispute_id"]))
-        db.execute("DELETE FROM escalations WHERE dispute_id=?", (state["dispute_id"],))
+        with db.transaction() as conn:
+            # A dry run that finishes late must not overwrite the status of a real submission.
+            if not (outcome["dry_run"] and tools.real_submission(state["dispute_id"], conn)):
+                conn.execute("UPDATE disputes SET status=? WHERE dispute_id=?",
+                             (status, state["dispute_id"]))
+                conn.execute("DELETE FROM escalations WHERE dispute_id=?", (state["dispute_id"],))
         audit(state["dispute_id"], "submit", outcome)
         return {"outcome": outcome}
 
     def n_escalate(state: State) -> dict:
         note = build_handoff_note(state)
         names = [check["name"] for check in gate.failed(state["checks"])]
-        db.execute("INSERT OR REPLACE INTO escalations (dispute_id, failed_checks, handoff_note, "
-                   "created_at) VALUES (?,?,?,?)",
-                   (state["dispute_id"], json.dumps(names), note,
-                    db.now().isoformat(timespec="seconds")))
-        db.execute("UPDATE disputes SET status='ESCALATED' WHERE dispute_id=?",
-                   (state["dispute_id"],))
-        # A dry-run draft from an earlier run is no longer valid; a real submission is kept.
-        db.execute("DELETE FROM submissions WHERE dispute_id=? AND dry_run=1",
-                   (state["dispute_id"],))
+        with db.transaction() as conn:
+            sent = tools.real_submission(state["dispute_id"], conn)
+            if not sent:
+                conn.execute("INSERT OR REPLACE INTO escalations (dispute_id, failed_checks, "
+                             "handoff_note, created_at) VALUES (?,?,?,?)",
+                             (state["dispute_id"], json.dumps(names), note,
+                              db.now().isoformat(timespec="seconds")))
+                conn.execute("UPDATE disputes SET status='ESCALATED' WHERE dispute_id=?",
+                             (state["dispute_id"],))
+                # A dry-run draft from an earlier run is no longer valid.
+                conn.execute("DELETE FROM submissions WHERE dispute_id=? AND dry_run=1",
+                             (state["dispute_id"],))
+        if sent:  # another run sent the reply while this one was working
+            audit(state["dispute_id"], "escalate_skipped", {"failed_checks": names})
+            return {"outcome": {"status": "ALREADY_SUBMITTED"}}
         outcome = {"status": "ESCALATED", "failed_checks": names, "handoff_note": note}
         audit(state["dispute_id"], "escalate", {"failed_checks": names})
         return {"outcome": outcome}
@@ -215,12 +225,31 @@ def build_graph(steps=llm_steps):
     return graph.compile()
 
 
+def sent_result(dispute_id: str, submission: dict) -> dict:
+    """The stored result of a dispute whose reply has really been sent. That status is final."""
+    with db.transaction() as conn:
+        conn.execute("UPDATE disputes SET status='AUTO_SUBMITTED' WHERE dispute_id=?", (dispute_id,))
+        conn.execute("DELETE FROM escalations WHERE dispute_id=?", (dispute_id,))
+    row = db.one("SELECT * FROM dispute_results WHERE dispute_id=? AND decision='auto_submit'",
+                 (dispute_id,))
+    return {"dispute_id": dispute_id, "decision": "auto_submit",
+            "checks": json.loads(row["checks"]) if row else [],
+            "assessment": json.loads(row["assessment"]) if row else None,
+            "draft": {"response_text": submission["response_text"]},
+            "outcome": {"status": "ALREADY_SUBMITTED", "dispute_id": dispute_id, "duplicate": True,
+                        "dry_run": False, "submitted_at": submission["submitted_at"]},
+            "llm_calls": [], "duration_seconds": row["duration_seconds"] if row else 0.0}
+
+
 def process_dispute(dispute_id: str, dry_run: bool | None = None, use_cache: bool = True,
                     steps=llm_steps) -> dict:
     """Run one dispute through the pipeline and store the result."""
     row = db.one("SELECT * FROM disputes WHERE dispute_id=?", (dispute_id,))
     if not row:
         raise KeyError(f"Unknown dispute {dispute_id}")
+    submission = tools.real_submission(dispute_id)
+    if submission:
+        return sent_result(dispute_id, submission)
     started = time.perf_counter()
     state = build_graph(steps).invoke({
         "dispute_id": dispute_id, "notice_text": row["notice_text"],
@@ -228,6 +257,10 @@ def process_dispute(dispute_id: str, dry_run: bool | None = None, use_cache: boo
         "use_cache": use_cache, "draft_attempts": 0, "llm_calls": [],
     })
     duration = time.perf_counter() - started
+    submission = tools.real_submission(dispute_id)
+    if submission and (state["decision"] != "auto_submit"
+                       or state["outcome"]["status"] == "ALREADY_SUBMITTED"):
+        return sent_result(dispute_id, submission)
     providers = [("cache:" if call["cached"] else "") + call["provider"]
                  for call in state.get("llm_calls", [])]
     db.execute(

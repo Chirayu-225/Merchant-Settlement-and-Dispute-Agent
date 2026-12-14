@@ -67,12 +67,16 @@ def _drawer(row: dict, parsed: dict | None, result: dict | None, checks: list, d
         st.markdown("**The bank's notice, as received**")
         st.code(row["notice_text"], language=None)
 
-        if result:
+        sent = tools.real_submission(dispute_id)
+        if sent:
+            st.markdown("**Reply sent**")
+            st.write(sent["response_text"])
+        if result and not (sent and result["decision"] != "auto_submit"):
             st.markdown("**The seven safety checks**")
             html(f'<div class="card">{_checks(checks)}</div>')
             if result["decision"] == "auto_submit":
                 submission = db.one("SELECT * FROM submissions WHERE dispute_id=?", (dispute_id,))
-                if submission:
+                if submission and not sent:
                     st.markdown("**Reply drafted (dry run, not sent)**" if submission["dry_run"]
                                 else "**Reply sent**")
                     st.write(submission["response_text"])
@@ -114,7 +118,15 @@ def render(dispute_id: str, dry_run: bool, use_cache: bool) -> None:
     checks = json.loads(result["checks"]) if result else []
     amount = rs(parsed["amount"]) if parsed else "–"
 
-    if not result:
+    sent = tools.real_submission(dispute_id)
+    if sent:  # final: never offer to run it again, whatever else is stored
+        case_common.verdict_block("green", amount, "The reply was sent.")
+        passed = bool(result) and result["decision"] == "auto_submit"
+        html(_dots(checks if passed else None))
+        html('<div class="dots-why">'
+             + ("All 7 safety checks passed." if passed else "Its checks are not on record.") + "</div>")
+        st.button("See the reply", key=f"see_{key}", on_click=case_common.open_drawer, args=(key,))
+    elif not result:
         case_common.verdict_block("grey", amount, "Not processed yet.")
         html(_dots(None))
         html('<div class="dots-why">Run the agent to see its decision.</div>')

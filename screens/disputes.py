@@ -106,7 +106,7 @@ def detail(dispute_id: str, dry_run: bool, use_cache: bool, allow_run: bool = Tr
                 st.caption(f"Earlier orders by the same customer on the same device: {len(bundle['history'])}")
         with st.expander("The bank's notice, as received"):
             st.code(row["notice_text"], language=None)
-        if allow_run and st.button("Run the agent on this dispute", key=f"run_{dispute_id}"):
+        if allow_run and not tools.real_submission(dispute_id) and st.button("Run the agent on this dispute", key=f"run_{dispute_id}"):
             events.log_event("dispute_processed", "support", ref=dispute_id)
             with st.spinner("Collecting proof and running the safety checks..."):
                 graph.process_dispute(dispute_id, dry_run=dry_run, use_cache=use_cache)
