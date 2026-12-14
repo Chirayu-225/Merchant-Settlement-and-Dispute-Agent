@@ -136,6 +136,11 @@ def check_consistency(parsed: dict, bundle: dict, dispute: dict | None = None) -
         if payment["status"] != "SUCCESS":
             problems.append(f"Payment status is {payment['status']}, not SUCCESS [{payment['txn_id']}]")
 
+    charged = [p["txn_id"] for p in bundle.get("payments") or [] if p["status"] == "SUCCESS"]
+    if len(charged) > 1:
+        problems.append(f"The order was paid {len(charged)} times ({', '.join(charged)}), so the "
+                        "customer may have been charged twice")
+
     # Refunds are dated by day, so one made on the day of the dispute counts as before it.
     for refund in bundle.get("refunds") or []:
         if refund["settlement_date"] <= parsed["raised_at"][:10]:

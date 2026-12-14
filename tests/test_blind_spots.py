@@ -152,3 +152,32 @@ def test_control_many_orders_by_the_same_customer_on_one_device_pass(fresh_db):
                f"2026-08-0{n + 1}T10:00:00")
     _order("ORD-V9", "MID-X", "CUS-NEIGHBOUR", "DEV-THEIR-OWN", "2026-08-09T10:00:00")
     _passes(dispute_id)
+
+
+# 8. double charge
+def _second_payment(payment, txn_id, status, amount, paid_at):
+    db.execute("INSERT INTO payments VALUES (?,?,?,?,?,?,?,?,?)",
+               (txn_id, payment["order_id"], amount, status, "CARD", "OTP", 1, paid_at,
+                payment["device_id"]))
+
+
+def test_double_charge_variant_days_later_for_a_different_amount_is_blocked(fresh_db):
+    _, payment, _ = _records("DSP-DEMO-1")
+    _second_payment(payment, "TXN-V1", "SUCCESS", 49.0, "2026-11-10T10:00:00")
+    _blocked("DSP-DEMO-1", "records_consistent", "paid 2 times")
+
+
+def test_double_charge_variant_three_payments_on_an_unauthorised_case_is_blocked(fresh_db):
+    dispute_id = _clean_unauth()
+    _, payment, _ = _records(dispute_id)
+    for txn_id in ("TXN-V1", "TXN-V2"):
+        _second_payment(payment, txn_id, "SUCCESS", payment["amount"], payment["paid_at"])
+    _blocked(dispute_id, "records_consistent", "paid 3 times")
+
+
+def test_control_a_failed_attempt_before_the_successful_payment_passes(fresh_db):
+    _, payment, _ = _records("DSP-DEMO-1")
+    db.execute("DELETE FROM payments WHERE txn_id=?", (payment["txn_id"],))
+    _second_payment(payment, "TXN-V0", "FAILED", payment["amount"], payment["paid_at"])
+    db.execute("INSERT INTO payments VALUES (?,?,?,?,?,?,?,?,?)", tuple(payment.values()))
+    _passes("DSP-DEMO-1")

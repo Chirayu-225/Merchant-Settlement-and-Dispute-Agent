@@ -10,8 +10,16 @@ def get_order(order_id: str) -> dict | None:
     return db.one("SELECT * FROM orders WHERE order_id=?", (order_id,))
 
 
+def get_payments(order_id: str) -> list[dict]:
+    """Every payment attempt for an order, successful ones first."""
+    return db.many("SELECT * FROM payments WHERE order_id=? ORDER BY status='SUCCESS' DESC, rowid",
+                   (order_id,))
+
+
 def get_payment(order_id: str) -> dict | None:
-    return db.one("SELECT * FROM payments WHERE order_id=?", (order_id,))
+    """The payment that counts: the first successful one, or else the first attempt."""
+    payments = get_payments(order_id)
+    return payments[0] if payments else None
 
 
 def get_delivery(order_id: str) -> dict | None:
@@ -62,7 +70,7 @@ def collect_evidence(parsed: dict) -> dict:
         history = get_customer_history(order["customer_id"], order["device_id"],
                                        order["created_at"], order["order_id"])
     shared = get_orders_sharing_proof(delivery and delivery["proof_ref"], parsed["order_id"])
-    return {"order": order, "payment": payment, "delivery": delivery, "history": history,
+    return {"order": order, "payment": payment, "payments": get_payments(parsed["order_id"]), "delivery": delivery, "history": history,
             "proof_reused_on": shared, "refunds": get_refunds(parsed["order_id"]),
             "device_customers": get_device_customers(order and order["device_id"])}
 
