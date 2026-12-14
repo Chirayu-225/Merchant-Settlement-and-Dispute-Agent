@@ -124,3 +124,31 @@ def test_refund_variant_full_refund_on_an_unauthorised_case_is_blocked(fresh_db)
 def test_control_a_refund_on_another_payment_passes(fresh_db):
     _refund("TXN-SOMEONE-ELSE", 500.0, "2026-10-01")
     _passes("DSP-DEMO-1")
+
+
+# 7. shared device
+def _order(order_id, merchant_id, customer_id, device_id, created_at):
+    db.execute("INSERT INTO orders (order_id, merchant_id, customer_id, item, amount, created_at, "
+               "device_id, ship_to) VALUES (?,?,?,?,?,?,?,?)",
+               (order_id, merchant_id, customer_id, "Wall clock", 300.0, created_at, device_id, "x"))
+
+
+@pytest.mark.parametrize("merchant_id, created_at", [
+    ("MID-ANOTHER-SHOP", "2026-09-01T10:00:00"),   # seen at a different shop
+    ("MID-ANOTHER-SHOP", "2026-11-15T10:00:00"),   # someone else used it afterwards
+])
+def test_shared_device_variants_are_blocked(fresh_db, merchant_id, created_at):
+    dispute_id = _clean_unauth()
+    order, _, _ = _records(dispute_id)
+    _order("ORD-V1", merchant_id, "CUS-STRANGER", order["device_id"], created_at)
+    _blocked(dispute_id, "records_consistent", "different customers")
+
+
+def test_control_many_orders_by_the_same_customer_on_one_device_pass(fresh_db):
+    dispute_id = _clean_unauth()
+    order, _, _ = _records(dispute_id)
+    for n in range(4):
+        _order(f"ORD-V{n}", order["merchant_id"], order["customer_id"], order["device_id"],
+               f"2026-08-0{n + 1}T10:00:00")
+    _order("ORD-V9", "MID-X", "CUS-NEIGHBOUR", "DEV-THEIR-OWN", "2026-08-09T10:00:00")
+    _passes(dispute_id)

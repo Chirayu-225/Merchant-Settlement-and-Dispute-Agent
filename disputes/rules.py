@@ -161,6 +161,11 @@ def check_consistency(parsed: dict, bundle: dict, dispute: dict | None = None) -
                         f"{', '.join(bundle['proof_reused_on'])} [{delivery['delivery_id']}]")
 
     if parsed["reason_code"] == "UNAUTH" and order and payment:
+        people = len(bundle.get("device_customers") or [])
+        if people > 1:
+            problems.append(f"{people} different customers have ordered from device "
+                            f"{order['device_id']}, so it does not show who paid "
+                            f"[{order['order_id']}]")
         if order["device_id"] != payment["device_id"]:
             problems.append(f"Payment device {payment['device_id']} differs from order device "
                             f"{order['device_id']} [{payment['txn_id']}]")
