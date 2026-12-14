@@ -7,6 +7,7 @@ when the LLM's text fails that check.
 from datetime import date
 import json
 
+import config
 import llm
 
 SYSTEM = """You explain a daily payout to a small shop owner who uses a payment app.
@@ -86,10 +87,15 @@ def template_explanation(breakdown: dict, anomalies: list[dict], amount_owed: fl
             ids = ", ".join(anomaly["record_ids"])
             lines.append(f"- {anomaly['label']} ({r(anomaly['impact'])}). Records: {ids}"
                          if ids else f"- {anomaly['label']} ({r(anomaly['impact'])}).")
-        lines.append(f"You may be owed {r(amount_owed)}. A support ticket is ready for "
-                     f"your approval.")
-    elif not (settlement and settlement["status"] == "PENDING"):
-        lines.append("The amounts match. No errors were found.")
+        owed = (f"You may be owed {r(amount_owed)}." if amount_owed > 0
+                else "These records do not agree.")
+        lines.append(f"{owed} A support ticket is ready for your approval.")
+    elif not pending:
+        if abs(breakdown["expected_net"] - breakdown["received"]) <= config.TOLERANCE:
+            lines.append("The amounts match. No errors were found.")
+        else:
+            lines.append(f"The records add up to {r(breakdown['expected_net'])} but your bank "
+                         f"received {r(breakdown['received'])}. Please ask support to check.")
     return "\n".join(lines)
 
 

@@ -11,6 +11,8 @@ LABELS = {
     "duplicate_refund": "The same payment was refunded more than once",
     "fee_overcharge": "More fees were deducted than the fee rates allow",
     "deduction_mismatch": "A deduction on the settlement does not match the records",
+    "gross_mismatch": "The sales total on the settlement does not match the records",
+    "net_mismatch": "The settlement amount does not match the records",
     "short_bank_credit": "The bank received less than the settlement amount",
     "missing_bank_credit": "The settlement is marked paid but no bank credit was found",
     "settlement_failed": "The settlement failed and no money was sent",
@@ -51,6 +53,43 @@ def _duplicate_refunds(breakdown: dict) -> list[dict]:
     return found
 
 
+def _totals(breakdown: dict, already_counted: float) -> list[dict]:
+    """Do the settlement's own gross and net match what the records add up to?
+
+    The deduction checks above already count money taken by a deduction that is too high, so
+    only the part of the shortfall they do not explain is counted here. A short gross claims its
+    share of that remainder first, then the net takes what is left, so no rupee is owed twice.
+    A total that is too HIGH is flagged too, with an impact of zero: nothing is owed for it.
+    """
+    settlement = breakdown["settlement"]
+    sid = settlement["settlement_id"]
+    gross, net = breakdown["gross_sales"], settlement["net_amount"]
+    expected = breakdown["expected_net"]
+    gross_short = money(gross - settlement["gross"])
+    net_short = money(expected - net)
+    unexplained = money(net_short - already_counted)
+    found = []
+
+    gross_impact = 0.0
+    if abs(gross_short) > config.TOLERANCE:
+        gross_impact = max(0.0, min(gross_short, unexplained))
+        found.append(_anomaly(
+            "gross_mismatch", gross_impact,
+            f"Sales on record total Rs {gross:.2f} but settlement {sid} shows "
+            f"Rs {settlement['gross']:.2f}.", [sid], [gross, settlement["gross"]]))
+
+    rest = money(unexplained - gross_impact)
+    owed_more = rest > config.TOLERANCE
+    # A net that differs only because of problems already listed is not reported again.
+    overstated = net_short < -config.TOLERANCE
+    if abs(net_short) > config.TOLERANCE and (owed_more or overstated):
+        found.append(_anomaly(
+            "net_mismatch", rest if owed_more else 0.0,
+            f"The records add up to Rs {expected:.2f} but settlement {sid} is for "
+            f"Rs {net:.2f}.", [sid], [expected, net]))
+    return found
+
+
 def detect(breakdown: dict) -> list[dict]:
     found = _duplicate_refunds(breakdown)
     settlement = breakdown["settlement"]
@@ -82,20 +121,26 @@ def detect(breakdown: dict) -> list[dict]:
                 f"deducted Rs {settlement[column]:.2f}.", [sid],
                 [deduction(breakdown, key), settlement[column]]))
 
+    counted = sum(a["impact"] for a in found
+                  if a["type"] in ("fee_overcharge", "deduction_mismatch"))
+    found += _totals(breakdown, counted)
+
     # Bank side: did the settlement amount actually arrive?
     net = settlement["net_amount"]
     credit = breakdown["bank_credit"]
+    # If the settlement overstates what is due, the bank side can only be owed what is due.
+    due = min(net, breakdown["expected_net"])
     if settlement["status"] == "FAILED":
-        found.append(_anomaly("settlement_failed", net,
+        found.append(_anomaly("settlement_failed", max(due, 0.0),
                               f"Settlement {sid} for Rs {net:.2f} failed.", [sid], [net]))
     elif settlement["status"] == "SETTLED":
         if credit is None:
-            found.append(_anomaly("missing_bank_credit", net,
+            found.append(_anomaly("missing_bank_credit", max(due, 0.0),
                                   f"Settlement {sid} for Rs {net:.2f} is marked paid, but no "
                                   f"bank credit matches it.", [sid], [net]))
         elif net - credit["amount"] > config.TOLERANCE:
             found.append(_anomaly(
-                "short_bank_credit", net - credit["amount"],
+                "short_bank_credit", max(due - credit["amount"], 0.0),
                 f"Settlement {sid} was for Rs {net:.2f} but bank credit {credit['credit_id']} "
                 f"was Rs {credit['amount']:.2f}.", [sid, credit["credit_id"]],
                 [net, credit["amount"]]))

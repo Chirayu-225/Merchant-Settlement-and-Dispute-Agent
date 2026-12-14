@@ -5,6 +5,7 @@ from html import escape
 
 import streamlit as st
 
+import config
 import db
 from payouts import pipeline, tickets
 from product import events
@@ -14,6 +15,8 @@ from screens.common import (assumption, html, measured, needs_testing, pill, rs)
 SAYS = {"missing_bank_credit": "is missing from your bank payment.",
         "short_bank_credit": "is missing from your bank payment.",
         "settlement_failed": "was never paid out to your bank.",
+        "gross_mismatch": "of your sales is missing from the settlement.",
+        "net_mismatch": "is missing from your settlement.",
         "fee_overcharge": "too much was taken in fees and tax.",
         "duplicate_refund": "was refunded to customers twice."}
 
@@ -153,6 +156,8 @@ def render(merchant_id: str, date: str, dry_run: bool, use_cache: bool) -> None:
     if found and not resolved:
         say = SAYS.get(found[0]["type"], "may be owed to you.") if len(found) == 1 else \
             f"may be owed to you ({len(found)} problems found)."
+        if owed <= 0:
+            say = "is owed, but the settlement does not match the records."
         case_common.verdict_block("red", rs(owed), say)
         if st.button("Raise ticket", type="primary", key=f"raise_{key}"):
             for ticket in drafts:
@@ -166,6 +171,9 @@ def render(merchant_id: str, date: str, dry_run: bool, use_cache: bool) -> None:
     elif pending:
         case_common.verdict_block("grey", rs(b["expected_net"]), "Not settled yet. Nothing is wrong. "
                                   "This is on its way to your bank.")
+    elif abs(b["expected_net"] - b["received"]) > config.TOLERANCE:
+        case_common.verdict_block("grey", rs(b["received"]), "reached your bank, which does not "
+                                  "match the records. Open Details and ask support.")
     else:
         deducted = sum(d["amount"] for d in b["deductions"] if d["amount"] > 0)
         case_common.verdict_block("grey", rs(deducted), "was deducted from your sales, all of it "
