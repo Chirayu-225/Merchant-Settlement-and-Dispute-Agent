@@ -99,11 +99,23 @@ def check_evidence(parsed: dict, bundle: dict) -> list[dict]:
     return rows
 
 
-def check_consistency(parsed: dict, bundle: dict) -> list[str]:
+def check_consistency(parsed: dict, bundle: dict, dispute: dict | None = None) -> list[str]:
     """Return contradictions between the records and the dispute. Empty list = consistent."""
     problems = []
     order, payment, delivery = bundle.get("order"), bundle.get("payment"), bundle.get("delivery")
     amount = parsed["amount"]
+
+    # The IDs on the notice must be the ones on file, or it may be about someone else's case.
+    if dispute:
+        if parsed["dispute_id"] != dispute["dispute_id"]:
+            problems.append(f"Notice dispute ID {parsed['dispute_id']} does not match the case "
+                            f"on file, {dispute['dispute_id']}")
+        if parsed["merchant_id"] != dispute["merchant_id"]:
+            problems.append(f"Notice merchant ID {parsed['merchant_id']} does not match the case "
+                            f"merchant {dispute['merchant_id']}")
+    if order and parsed.get("merchant_id") and parsed["merchant_id"] != order["merchant_id"]:
+        problems.append(f"Notice merchant ID {parsed['merchant_id']} does not match the order "
+                        f"merchant {order['merchant_id']} [{order['order_id']}]")
 
     if order and abs(order["amount"] - amount) > 0.01:
         problems.append(f"Disputed amount {amount:.2f} does not match order amount "

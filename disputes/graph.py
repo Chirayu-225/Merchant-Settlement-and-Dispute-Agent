@@ -112,7 +112,9 @@ def build_graph(steps=llm_steps):
     def n_retrieve(state: State) -> dict:
         bundle = tools.collect_evidence(state["parsed"])
         checklist = rules.check_evidence(state["parsed"], bundle)
-        contradictions = rules.check_consistency(state["parsed"], bundle)
+        dispute = db.one("SELECT dispute_id, merchant_id FROM disputes WHERE dispute_id=?",
+                         (state["dispute_id"],))
+        contradictions = rules.check_consistency(state["parsed"], bundle, dispute)
         audit(state["dispute_id"], "retrieve",
               {"records": sorted(tools.records_by_id(bundle)), "checklist": checklist,
                "contradictions": contradictions})
