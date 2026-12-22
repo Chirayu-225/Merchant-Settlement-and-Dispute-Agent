@@ -167,3 +167,20 @@ def test_trust_page_with_no_gaps_is_green_and_does_not_overclaim(tmp_path, monke
     assert "the rules were fixed against these" in text and "(known gaps)" not in text
     assert 'class="kpi bad"' not in text
     assert "Gaps nobody has thought of are not measured." in text
+
+
+def test_demo_caption_shows_only_on_a_demo_case(tmp_path, monkeypatch):
+    at = _fresh_app(tmp_path, monkeypatch).run()
+    caption = lambda: " ".join(m.value for m in at.markdown if 'class="demo-cap"' in m.value)  # noqa: E731
+    for _ in range(2):
+        [b for b in at.button if b.key == "demo_next"][0].click().run()
+    assert "3 of 3" in caption()
+    [b for b in _pick_buttons(at) if b.key != "pick_d|DSP-DEMO-4"][0].click().run()
+    assert caption() == ""
+    at = _open(at, "d|DSP-DEMO-1")  # back on a demo case: its own caption, not the last one
+    assert "2 of 3" in caption()
+
+
+def test_trick_case_note_says_expectations_were_updated(tmp_path, monkeypatch):
+    at = _trust(_fresh_app(tmp_path, monkeypatch).run())
+    assert "before the first run and updated on 15 December after the rules were fixed" in _all_html(at)

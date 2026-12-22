@@ -72,6 +72,10 @@ def _demo_toggled() -> None:
 def strip() -> bool:
     """The slim guided demo strip. Returns True if the Trust page is open."""
     st.session_state.setdefault("demo_i", 0)
+    demo_keys = [key for key, _ in DEMO]
+    case = st.session_state.get("case")
+    if case in demo_keys:  # opened from the list: the demo carries on from this case
+        st.session_state["demo_i"] = demo_keys.index(case)
     on_trust = st.session_state.get("page") == "trust"
     cols = st.columns([1.5, 0.8, 0.8, 6, 1.3], vertical_alignment="center")
     cols[0].toggle("Guided demo", value=True, key="guided", on_change=_demo_toggled)
@@ -81,8 +85,9 @@ def strip() -> bool:
                        width="stretch")
         cols[2].button("Next", key="demo_next", disabled=i == len(DEMO) - 1, on_click=_demo_go,
                        args=(1,), width="stretch")
-        cols[3].markdown(f'<div class="demo-cap"><b>{i + 1} of {len(DEMO)}</b> · {escape(DEMO[i][1])}</div>',
-                         unsafe_allow_html=True)
+        if case is None or case in demo_keys:  # no caption over a case it does not describe
+            cols[3].markdown(f'<div class="demo-cap"><b>{i + 1} of {len(DEMO)}</b> · '
+                             f'{escape(DEMO[i][1])}</div>', unsafe_allow_html=True)
     label = "← Cases" if on_trust else "Trust"
     if cols[4].button(label, key="page_btn", width="stretch"):
         st.session_state["page"] = "inbox" if on_trust else "trust"

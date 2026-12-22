@@ -71,7 +71,7 @@ def render(dry_run: bool, use_cache: bool) -> None:
              "written yet.")
 
     section("Trick cases", "Cases built to find gaps in my own rules. What I expected was written "
-            "down before the first run.")
+            "down before the first run and updated on 15 December after the rules were fixed.")
     probe_rows = [r for r in adv if r["kind"] == "probe"]
     got_through = sum(r["wrong_auto_submissions"] for r in probe_rows)
     total = sum(r["cases"] for r in adv)

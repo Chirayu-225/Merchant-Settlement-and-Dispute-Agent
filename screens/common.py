@@ -37,6 +37,15 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .hint { background: #F6F8FB; border: 1px solid #E3E8F0; border-radius: 10px; padding: 8px 14px;
   color: #33445C; font-size: 0.86rem; line-height: 1.5; margin-bottom: 8px; }
 .demo-cap { font-size: 0.86rem; color: #33445C; padding-top: 6px; }
+/* guided demo strip: the controls keep their full labels and the caption gives way. Below
+   641px Streamlit stacks the columns, so nothing is needed there. */
+@media (min-width: 641px) {
+  [data-testid="stHorizontalBlock"]:has(.st-key-guided) { flex-wrap: nowrap !important; }
+  [data-testid="stHorizontalBlock"]:has(.st-key-guided) > [data-testid="stColumn"] {
+    min-width: max-content !important; }
+  [data-testid="stHorizontalBlock"]:has(.st-key-guided) > [data-testid="stColumn"]:has(.demo-cap) {
+    min-width: 0 !important; }
+}
 
 /* a case: verdict, one picture, drawer */
 .case-head { color: #6B7A90; font-size: 0.82rem; margin: 2px 0 6px 0; }
