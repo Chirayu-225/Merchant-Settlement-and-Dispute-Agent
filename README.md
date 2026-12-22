@@ -105,7 +105,7 @@ streamlit run app.py
 
 No API key is needed. With none set, the app runs entirely offline. It opens on a saved measurement that is only used while it is still true. If the rules, data or thresholds change, the app measures again from scratch.
 
-To run the tests: `python -m pytest tests -q` (172 tests).
+To run the tests: `python -m pytest tests -q` (177 tests).
 
 If you change the rules or thresholds, rebuild the saved measurement with `python snapshot.py`. A test fails until you do.
 

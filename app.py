@@ -39,8 +39,12 @@ with st.sidebar:
     use_cache = st.checkbox("Reuse saved AI answers", value=True,
                             help="Reuses answers from earlier runs so free-tier AI credits are not "
                                  "spent twice. Does nothing in offline mode.")
-    if st.button("Reset demo data", width="stretch"):
+    if st.button("Reset demo data", width="stretch",
+                 help="Rebuilds the made-up data and fills the results with the offline "
+                      "stand-in. No AI model is called."):
         generate_data.generate()
+        with st.spinner("Filling in results with the offline stand-in..."), llm.offline_only():
+            evaluate.run_all()
         st.rerun()
     if st.button("Run evaluation", width="stretch",
                  help="Re-checks every payout day and dispute and updates the Trust page."):
@@ -57,6 +61,12 @@ with st.sidebar:
 mode = "Offline mode" if llm.provider_order()[0] == "offline" else llm.provider_status()
 common.html(f'<div class="topbar"><div class="name">Merchant Settlement &amp; Dispute Agent</div>'
             f'<div class="badge">{mode} · demo data</div></div>')
+
+# With an AI model configured, say so when what is on screen did not come from it.
+stamp = evaluate.last_stamp()
+if llm.provider_order()[0] != "offline" and stamp and stamp.get("mode") == "offline":
+    common.html('<div class="hint">Results from the offline stand-in, not an AI model. '
+                'Press "Run evaluation" in the sidebar to check them with the AI.</div>')
 
 if inbox.strip():
     trust.render(dry_run, use_cache)

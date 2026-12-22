@@ -7,6 +7,8 @@ import hashlib
 import json
 import re
 from collections import Counter
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import requests
 
@@ -21,6 +23,21 @@ _answered: Counter = Counter()
 _failed: Counter = Counter()
 
 
+# Set by offline_only(). A context variable, so one visitor's reset does not switch the AI off
+# for anyone else using the app at the same time.
+_offline_only: ContextVar[bool] = ContextVar("offline_only", default=False)
+
+
+@contextmanager
+def offline_only():
+    """Inside this block only the offline stand-in answers, whatever keys are set."""
+    token = _offline_only.set(True)
+    try:
+        yield
+    finally:
+        _offline_only.reset(token)
+
+
 def reset_tally() -> None:
     _answered.clear()
     _failed.clear()
@@ -32,7 +49,7 @@ def tally() -> dict:
 
 def provider_order() -> list[str]:
     mode = config.LLM_MODE
-    if mode == "offline":
+    if mode == "offline" or _offline_only.get():
         return ["offline"]
     if mode == "gemini":
         return ["gemini", "offline"]
